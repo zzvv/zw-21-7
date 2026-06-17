@@ -13,6 +13,7 @@
         <el-menu-item index="/classrooms"><el-icon><OfficeBuilding /></el-icon><span>教室管理</span></el-menu-item>
         <el-menu-item index="/schedules"><el-icon><Calendar /></el-icon><span>排课管理</span></el-menu-item>
         <el-menu-item index="/enrollments"><el-icon><Tickets /></el-icon><span>报名管理</span></el-menu-item>
+        <el-menu-item index="/packages"><el-icon><Wallet /></el-icon><span>课程包管理</span></el-menu-item>
         <el-menu-item index="/lesson-records"><el-icon><Document /></el-icon><span>上课记录</span></el-menu-item>
         <el-menu-item index="/exams"><el-icon><Medal /></el-icon><span>考级管理</span></el-menu-item>
         <el-menu-item index="/instruments"><el-icon><Headset /></el-icon><span>乐器管理</span></el-menu-item>
@@ -50,6 +51,7 @@ const pageTitle = computed(() => {
     '/classrooms': '教室管理',
     '/schedules': '排课管理',
     '/enrollments': '报名管理',
+    '/packages': '课程包管理',
     '/lesson-records': '上课记录',
     '/exams': '考级管理',
     '/instruments': '乐器管理',

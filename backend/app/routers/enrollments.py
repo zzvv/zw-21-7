@@ -1,8 +1,9 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List, Optional
+from datetime import date
 from app.core.database import get_db
-from app.models.models import Enrollment
+from app.models.models import Enrollment, PackagePurchase
 from app.schemas.schemas import EnrollmentOut, EnrollmentCreate
 from app.routers.auth import get_current_user, require_role
 
@@ -23,13 +24,43 @@ def create_enrollment(data: EnrollmentCreate, db: Session = Depends(get_db), cur
 def consume_lesson(eid: int, db: Session = Depends(get_db), _=require_role("admin", "manager", "teacher")):
     e = db.query(Enrollment).filter(Enrollment.id == eid).first()
     if not e: raise HTTPException(status_code=404, detail="报名不存在")
+
+    package_alert = False
+    package_remaining = None
+
+    if e.package_purchase_id:
+        pp = db.query(PackagePurchase).filter(PackagePurchase.id == e.package_purchase_id).first()
+        if not pp: raise HTTPException(status_code=404, detail="套餐购买记录不存在")
+        if pp.status != "active": raise HTTPException(status_code=400, detail="套餐已过期或已完成")
+        if pp.end_date < date.today():
+            pp.status = "expired"
+            db.commit()
+            raise HTTPException(status_code=400, detail="套餐已过期")
+        if pp.used_lessons >= pp.total_lessons:
+            pp.status = "completed"
+            db.commit()
+            raise HTTPException(status_code=400, detail="套餐课时已用完")
+
+        pp.used_lessons += 1
+        if pp.used_lessons >= pp.total_lessons:
+            pp.status = "completed"
+        package_remaining = pp.total_lessons - pp.used_lessons
+        package_alert = package_remaining <= 2
+
     if e.used_lessons >= e.total_lessons:
         raise HTTPException(status_code=400, detail="课时已用完")
+
     e.used_lessons += 1
     if e.used_lessons >= e.total_lessons:
         e.status = "completed"
+
     db.commit()
-    return {"message": "扣课成功", "used_lessons": e.used_lessons}
+
+    result = {"message": "扣课成功", "used_lessons": e.used_lessons}
+    if package_remaining is not None:
+        result["package_remaining"] = package_remaining
+        result["package_alert"] = package_alert
+    return result
 
 @router.post("/{eid}/cancel")
 def cancel_enrollment(eid: int, db: Session = Depends(get_db), _=require_role("admin", "manager")):

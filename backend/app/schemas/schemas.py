@@ -141,6 +141,7 @@ class EnrollmentOut(BaseModel):
     student_id: int
     course_id: int
     schedule_id: int
+    package_purchase_id: Optional[int] = None
     total_lessons: int
     used_lessons: int
     amount: Decimal
@@ -149,6 +150,7 @@ class EnrollmentOut(BaseModel):
     student: Optional[StudentOut] = None
     course: Optional[CourseOut] = None
     schedule: Optional[CourseScheduleOut] = None
+    package_purchase: Optional[PackagePurchaseOut] = None
     class Config:
         from_attributes = True
 
@@ -156,6 +158,7 @@ class EnrollmentCreate(BaseModel):
     student_id: int
     course_id: int
     schedule_id: int
+    package_purchase_id: Optional[int] = None
     total_lessons: int = 12
     amount: Decimal = Decimal("0")
 
@@ -249,3 +252,52 @@ class DashboardOut(BaseModel):
     weekly_schedule: List[CourseScheduleOut]
     recent_lessons: List[LessonRecordOut]
     low_stock_instruments: List[InstrumentOut]
+
+class CoursePackageOut(BaseModel):
+    id: int
+    name: str
+    description: Optional[str] = None
+    base_lessons: int
+    bonus_lessons: int
+    total_lessons: int
+    price: Decimal
+    valid_days: int
+    instruments: Optional[str] = None
+    is_active: bool
+    created_at: datetime
+    class Config:
+        from_attributes = True
+
+class CoursePackageCreate(BaseModel):
+    name: str
+    description: Optional[str] = None
+    base_lessons: int
+    bonus_lessons: int = 0
+    price: Decimal
+    valid_days: int
+    instruments: Optional[str] = None
+
+class PackagePurchaseOut(BaseModel):
+    id: int
+    student_id: int
+    package_id: int
+    total_lessons: int
+    used_lessons: int
+    amount: Decimal
+    start_date: date
+    end_date: date
+    status: str
+    created_at: datetime
+    student: Optional[StudentOut] = None
+    package: Optional[CoursePackageOut] = None
+    class Config:
+        from_attributes = True
+
+class PackagePurchaseCreate(BaseModel):
+    student_id: int
+    package_id: int
+    amount: Decimal
+
+class PackagePurchaseConsume(BaseModel):
+    purchase_id: int
+    enrollment_id: int

@@ -87,6 +87,7 @@ class Enrollment(Base):
     student_id = Column(Integer, ForeignKey('students.id'))
     course_id = Column(Integer, ForeignKey('courses.id'))
     schedule_id = Column(Integer, ForeignKey('course_schedules.id'))
+    package_purchase_id = Column(Integer, ForeignKey('package_purchases.id'))
     total_lessons = Column(Integer, default=12)
     used_lessons = Column(Integer, default=0)
     amount = Column(Numeric(10, 2), default=0)
@@ -95,6 +96,7 @@ class Enrollment(Base):
     student = relationship('Student', back_populates='enrollments')
     course = relationship('Course')
     schedule = relationship('CourseSchedule')
+    package_purchase = relationship('PackagePurchase')
 
 class LessonRecord(Base):
     __tablename__ = 'lesson_records'
@@ -134,3 +136,32 @@ class Instrument(Base):
     price = Column(Numeric(10, 2), default=0)
     remark = Column(Text)
     created_at = Column(DateTime, default=datetime.now)
+
+class CoursePackage(Base):
+    __tablename__ = 'course_packages'
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+    description = Column(Text)
+    base_lessons = Column(Integer, nullable=False)
+    bonus_lessons = Column(Integer, default=0)
+    total_lessons = Column(Integer, nullable=False)
+    price = Column(Numeric(10, 2), nullable=False)
+    valid_days = Column(Integer, nullable=False)
+    instruments = Column(String(255))
+    is_active = Column(Boolean, default=True)
+    created_at = Column(DateTime, default=datetime.now)
+
+class PackagePurchase(Base):
+    __tablename__ = 'package_purchases'
+    id = Column(Integer, primary_key=True, index=True)
+    student_id = Column(Integer, ForeignKey('students.id'))
+    package_id = Column(Integer, ForeignKey('course_packages.id'))
+    total_lessons = Column(Integer, nullable=False)
+    used_lessons = Column(Integer, default=0)
+    amount = Column(Numeric(10, 2), nullable=False)
+    start_date = Column(Date, nullable=False)
+    end_date = Column(Date, nullable=False)
+    status = Column(String(20), default='active')
+    created_at = Column(DateTime, default=datetime.now)
+    student = relationship('Student')
+    package = relationship('CoursePackage')
