@@ -11,6 +11,7 @@
     <el-table :data="filteredList" size="small" border>
       <el-table-column prop="student.name" label="学员" />
       <el-table-column prop="course.name" label="课程" />
+      <el-table-column prop="course.instrument" label="科目" width="80" />
       <el-table-column prop="schedule.teacher.name" label="教师" width="100" />
       <el-table-column label="报名方式" width="100">
         <template #default="{ row }">
@@ -23,6 +24,16 @@
       <el-table-column label="剩余" width="90">
         <template #default="{ row }">
           <span :class="{ 'text-warning': (row.total_lessons - row.used_lessons) <= 2 }">{{ row.total_lessons - row.used_lessons }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column label="套餐余额" width="110">
+        <template #default="{ row }">
+          <template v-if="row.package_purchase">
+            <span :class="{ 'text-warning': (row.package_purchase.total_lessons - row.package_purchase.used_lessons) <= 2 }">
+              {{ row.package_purchase.total_lessons - row.package_purchase.used_lessons }}次
+            </span>
+          </template>
+          <span v-else>-</span>
         </template>
       </el-table-column>
       <el-table-column prop="amount" label="金额" width="100">
@@ -44,7 +55,7 @@
     <el-dialog v-model="dialogVisible" title="报名登记" width="520px">
       <el-form :model="form" label-width="100px">
         <el-form-item label="报名方式">
-          <el-radio-group v-model="form.enroll_type">
+          <el-radio-group v-model="form.enroll_type" @change="onEnrollTypeChange">
             <el-radio label="normal">普通报名</el-radio>
             <el-radio label="package">课程包报名</el-radio>
           </el-radio-group>
@@ -55,21 +66,30 @@
           </el-select>
         </el-form-item>
         <el-form-item v-if="form.enroll_type === 'package'" label="可用套餐">
-          <el-select v-model="form.package_purchase_id" style="width: 100%">
+          <el-select v-model="form.package_purchase_id" style="width: 100%" placeholder="请先选择课程">
             <el-option v-for="p in studentPackages" :key="p.id" :label="p.package.name + ' (剩余' + (p.total_lessons - p.used_lessons) + '次)'" :value="p.id" />
           </el-select>
+          <div v-if="studentPackages.length === 0 && form.student_id && form.course_id" style="color: #909399; font-size: 12px; margin-top: 4px;">
+            该学员没有匹配该科目的有效套餐
+          </div>
         </el-form-item>
         <el-form-item label="课程">
-          <el-select v-model="form.course_id" style="width: 100%">
-            <el-option v-for="c in courses" :key="c.id" :label="c.name" :value="c.id" />
+          <el-select v-model="form.course_id" style="width: 100%" @change="onCourseChange">
+            <el-option v-for="c in courses" :key="c.id" :label="c.name + ' (' + c.instrument + ')'" :value="c.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="排课时间">
           <el-select v-model="form.schedule_id" style="width: 100%">
-            <el-option v-for="s in schedules" :key="s.id" :label="weekdayText(s.weekday) + ' ' + s.start_time + '-' + s.end_time + ' ' + s.teacher?.name" :value="s.id" />
+            <el-option v-for="s in filteredSchedules" :key="s.id" :label="weekdayText(s.weekday) + ' ' + s.start_time + '-' + s.end_time + ' ' + s.teacher?.name" :value="s.id" />
           </el-select>
         </el-form-item>
         <el-form-item v-if="form.enroll_type === 'normal'" label="总课时"><el-input v-model="form.total_lessons" type="number" /></el-form-item>
+        <el-form-item v-if="form.enroll_type === 'package'" label="使用课时">
+          <el-input v-model="form.total_lessons" type="number" />
+          <div v-if="selectedPackage" style="color: #909399; font-size: 12px; margin-top: 4px;">
+            套餐剩余 {{ selectedPackage.total_lessons - selectedPackage.used_lessons }} 课时
+          </div>
+        </el-form-item>
         <el-form-item label="金额"><el-input v-model="form.amount" type="number" /></el-form-item>
       </el-form>
       <template #footer>
@@ -103,6 +123,21 @@ const filteredList = computed(() => {
   return list.value.filter(e => e.status === filterStatus.value)
 })
 
+const filteredSchedules = computed(() => {
+  if (!form.value.course_id) return schedules.value
+  return schedules.value.filter(s => s.course_id === form.value.course_id && s.is_active)
+})
+
+const selectedCourse = computed(() => {
+  if (!form.value.course_id) return null
+  return courses.value.find(c => c.id === form.value.course_id)
+})
+
+const selectedPackage = computed(() => {
+  if (!form.value.package_purchase_id) return null
+  return studentPackages.value.find(p => p.id === form.value.package_purchase_id)
+})
+
 function weekdayText(w) {
   const map = ['周一', '周二', '周三', '周四', '周五', '周六', '周日']
   return map[w] || w
@@ -123,10 +158,33 @@ async function load() {
   schedules.value = await listSchedules()
 }
 
-async function onStudentChange(sid) {
-  if (sid && form.value.enroll_type === 'package') {
-    studentPackages.value = (await getStudentPackages(sid)).filter(p => p.status === 'active')
+async function onEnrollTypeChange() {
+  studentPackages.value = []
+  delete form.value.package_purchase_id
+  if (form.value.enroll_type === 'package') {
+    await loadStudentPackages()
   }
+}
+
+async function onStudentChange() {
+  if (form.value.enroll_type === 'package') {
+    await loadStudentPackages()
+  }
+}
+
+async function onCourseChange() {
+  if (form.value.enroll_type === 'package') {
+    await loadStudentPackages()
+  }
+}
+
+async function loadStudentPackages() {
+  if (!form.value.student_id) {
+    studentPackages.value = []
+    return
+  }
+  const instrument = selectedCourse.value?.instrument
+  studentPackages.value = await getStudentPackages(form.value.student_id, instrument)
 }
 
 function openDialog() {
@@ -138,18 +196,27 @@ function openDialog() {
 async function submit() {
   const data = { ...form.value }
   delete data.enroll_type
-  await createEnrollment(data)
-  dialogVisible.value = false
-  await load()
+  try {
+    await createEnrollment(data)
+    dialogVisible.value = false
+    await load()
+    ElMessage.success('报名成功')
+  } catch (error) {
+    ElMessage.error(error.response?.data?.detail || '报名失败')
+  }
 }
 
 async function consume(id) {
   await ElMessageBox.confirm('确认扣除一节课时？', '提示', { type: 'warning' })
-  const res = await consumeLesson(id)
-  let msg = res.message
-  if (res.package_alert) msg += '（课程包剩余课时不足，请提醒续费）'
-  ElMessage.success(msg)
-  await load()
+  try {
+    const res = await consumeLesson(id)
+    let msg = res.message
+    if (res.package_alert) msg += '（课程包剩余课时不足，请提醒续费）'
+    ElMessage.success(msg)
+    await load()
+  } catch (error) {
+    ElMessage.error(error.response?.data?.detail || '扣课失败')
+  }
 }
 
 async function cancel(id) {

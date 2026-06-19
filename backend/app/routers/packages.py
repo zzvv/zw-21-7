@@ -96,6 +96,13 @@ def get_available_purchases(pid: int, db: Session = Depends(get_db), current_use
     return {"purchase_id": pp.id, "remaining": remaining, "is_valid": is_valid, "end_date": pp.end_date}
 
 @router.get("/students/{sid}/packages", response_model=List[PackagePurchaseOut])
-def get_student_packages(sid: int, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
+def get_student_packages(sid: int, instrument: Optional[str] = None, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
     q = db.query(PackagePurchase).filter(PackagePurchase.student_id == sid)
+    q = q.filter(PackagePurchase.status == "active")
+    q = q.filter(PackagePurchase.end_date >= date.today())
+    q = q.filter(PackagePurchase.used_lessons < PackagePurchase.total_lessons)
+    
+    if instrument:
+        q = q.join(CoursePackage).filter(CoursePackage.instruments.like(f'%{instrument}%'))
+    
     return q.order_by(PackagePurchase.created_at.desc()).all()

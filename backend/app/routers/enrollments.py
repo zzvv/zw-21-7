@@ -3,7 +3,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import date
 from app.core.database import get_db
-from app.models.models import Enrollment, PackagePurchase
+from app.models.models import Enrollment, PackagePurchase, Course, CoursePackage
 from app.schemas.schemas import EnrollmentOut, EnrollmentCreate
 from app.routers.auth import get_current_user, require_role
 
@@ -18,7 +18,46 @@ def list_enrollments(student_id: Optional[int] = None, status: Optional[str] = N
 
 @router.post("", response_model=EnrollmentOut)
 def create_enrollment(data: EnrollmentCreate, db: Session = Depends(get_db), current_user=Depends(get_current_user)):
-    e = Enrollment(**data.dict()); db.add(e); db.commit(); db.refresh(e); return e
+    if data.package_purchase_id:
+        pp = db.query(PackagePurchase).filter(PackagePurchase.id == data.package_purchase_id).first()
+        if not pp:
+            raise HTTPException(status_code=404, detail="套餐购买记录不存在")
+        
+        if pp.status != "active":
+            raise HTTPException(status_code=400, detail="套餐已过期或已完成")
+        
+        if pp.end_date < date.today():
+            pp.status = "expired"
+            db.commit()
+            raise HTTPException(status_code=400, detail="套餐已过期")
+        
+        if pp.used_lessons >= pp.total_lessons:
+            pp.status = "completed"
+            db.commit()
+            raise HTTPException(status_code=400, detail="套餐课时已用完")
+        
+        course = db.query(Course).filter(Course.id == data.course_id).first()
+        if not course:
+            raise HTTPException(status_code=404, detail="课程不存在")
+        
+        pkg = db.query(CoursePackage).filter(CoursePackage.id == pp.package_id).first()
+        if not pkg:
+            raise HTTPException(status_code=404, detail="课程包不存在")
+        
+        if pkg.instruments and course.instrument:
+            instruments = [i.strip() for i in pkg.instruments.split(',')]
+            if course.instrument not in instruments:
+                raise HTTPException(status_code=400, detail=f"套餐不匹配该课程科目，套餐适用：{pkg.instruments}")
+        
+        remaining = pp.total_lessons - pp.used_lessons
+        if data.total_lessons > remaining:
+            raise HTTPException(status_code=400, detail=f"套餐剩余课时不足，剩余{remaining}课时")
+    
+    e = Enrollment(**data.dict())
+    db.add(e)
+    db.commit()
+    db.refresh(e)
+    return e
 
 @router.post("/{eid}/consume")
 def consume_lesson(eid: int, db: Session = Depends(get_db), _=require_role("admin", "manager", "teacher")):

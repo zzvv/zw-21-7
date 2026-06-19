@@ -32,6 +32,7 @@ export function consumePackage(id) {
   return request.post(`/packages/purchases/${id}/consume`)
 }
 
-export function getStudentPackages(sid) {
-  return request.get(`/packages/students/${sid}/packages`)
+export function getStudentPackages(sid, instrument) {
+  const params = instrument ? { instrument } : {}
+  return request.get(`/packages/students/${sid}/packages`, { params })
 }

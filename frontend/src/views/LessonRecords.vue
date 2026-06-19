@@ -6,8 +6,26 @@
     <el-table :data="list" size="small" border>
       <el-table-column prop="enrollment.student.name" label="学员" />
       <el-table-column prop="enrollment.course.name" label="课程" />
+      <el-table-column prop="enrollment.course.instrument" label="科目" width="80" />
       <el-table-column prop="lesson_date" label="上课日期" width="110">
         <template #default="{ row }">{{ fmtDate(row.lesson_date) }}</template>
+      </el-table-column>
+      <el-table-column label="报名剩余课时" width="120">
+        <template #default="{ row }">
+          <span :class="{ 'text-warning': getEnrollmentRemaining(row.enrollment_id) <= 2 }">
+            {{ getEnrollmentRemaining(row.enrollment_id) }}次
+          </span>
+        </template>
+      </el-table-column>
+      <el-table-column label="套餐余额" width="110">
+        <template #default="{ row }">
+          <template v-if="getPackageRemaining(row.enrollment_id) !== null">
+            <span :class="{ 'text-warning': getPackageRemaining(row.enrollment_id) <= 2 }">
+              {{ getPackageRemaining(row.enrollment_id) }}次
+            </span>
+          </template>
+          <span v-else>-</span>
+        </template>
       </el-table-column>
       <el-table-column prop="status" label="状态" width="90">
         <template #default="{ row }">
@@ -24,13 +42,19 @@
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑上课记录' : '记上课'" width="480px">
+    <el-dialog v-model="dialogVisible" :title="form.id ? '编辑上课记录' : '记上课'" width="520px">
       <el-form :model="form" label-width="100px">
         <el-form-item label="报名记录">
-          <el-select v-model="form.enrollment_id" filterable style="width: 100%">
-            <el-option v-for="e in activeEnrollments" :key="e.id" :label="e.student?.name + ' - ' + e.course?.name" :value="e.id" />
+          <el-select v-model="form.enrollment_id" filterable style="width: 100%" @change="onEnrollmentChange">
+            <el-option v-for="e in activeEnrollments" :key="e.id" :label="getEnrollmentLabel(e)" :value="e.id" />
           </el-select>
         </el-form-item>
+        <div v-if="selectedEnrollment" style="padding: 0 0 12px 100px; font-size: 12px; color: #606266;">
+          <span v-if="selectedEnrollment.package_purchase">
+            套餐余额: <span :class="{ 'text-warning': getPackageRemaining(selectedEnrollment.id) <= 2 }">{{ getPackageRemaining(selectedEnrollment.id) }}</span>次 |
+          </span>
+          报名剩余: <span :class="{ 'text-warning': getEnrollmentRemaining(selectedEnrollment.id) <= 2 }">{{ getEnrollmentRemaining(selectedEnrollment.id) }}</span>次
+        </div>
         <el-form-item label="上课日期">
           <el-date-picker v-model="form.lesson_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
         </el-form-item>
@@ -66,9 +90,44 @@ const activeEnrollments = computed(() => {
   return enrollments.value.filter(e => e.status === 'active')
 })
 
+const selectedEnrollment = computed(() => {
+  if (!form.value.enrollment_id) return null
+  return enrollments.value.find(e => e.id === form.value.enrollment_id)
+})
+
 function fmtDate(d) {
   if (!d) return '-'
   return d.split('T')[0]
+}
+
+function getEnrollmentById(eid) {
+  return enrollments.value.find(e => e.id === eid)
+}
+
+function getEnrollmentRemaining(eid) {
+  const e = getEnrollmentById(eid)
+  if (!e) return 0
+  return e.total_lessons - e.used_lessons
+}
+
+function getPackageRemaining(eid) {
+  const e = getEnrollmentById(eid)
+  if (!e || !e.package_purchase) return null
+  return e.package_purchase.total_lessons - e.package_purchase.used_lessons
+}
+
+function getEnrollmentLabel(e) {
+  const remaining = e.total_lessons - e.used_lessons
+  let label = `${e.student?.name} - ${e.course?.name}`
+  if (e.package_purchase) {
+    const pkgRemaining = e.package_purchase.total_lessons - e.package_purchase.used_lessons
+    label += ` (套餐${pkgRemaining}次)`
+  }
+  label += ` (剩余${remaining}次)`
+  return label
+}
+
+function onEnrollmentChange() {
 }
 
 async function load() {
@@ -103,4 +162,5 @@ onMounted(load)
 
 <style scoped>
 .toolbar { margin-bottom: 12px; }
+.text-warning { color: #f59e0b; font-weight: bold; }
 </style>
