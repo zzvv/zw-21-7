@@ -182,6 +182,14 @@ class LessonRecordCreate(BaseModel):
     content: Optional[str] = None
     homework: Optional[str] = None
 
+class LessonDeductionResult(BaseModel):
+    record: LessonRecordOut
+    package_remaining: Optional[int] = None
+    package_alert: bool = False
+    enrollment_remaining: Optional[int] = None
+    enrollment_alert: bool = False
+    operation: str = ""
+
 class ExamRecordOut(BaseModel):
     id: int
     student_id: int

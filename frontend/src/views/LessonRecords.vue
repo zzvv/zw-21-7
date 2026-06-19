@@ -154,30 +154,16 @@ function openDialog(row = null) {
 async function submit() {
   const data = { ...form.value }
   try {
+    let result
     if (data.id) {
-      await updateLessonRecord(data.id, data)
+      result = await updateLessonRecord(data.id, data)
     } else {
-      await createLessonRecord(data)
+      result = await createLessonRecord(data)
     }
     dialogVisible.value = false
     await load()
     
-    const e = selectedEnrollment.value
-    if (e) {
-      const pkgRemaining = getPackageRemaining(e.id)
-      const enrollRemaining = getEnrollmentRemaining(e.id)
-      let msg = '保存成功'
-      
-      if (pkgRemaining !== null && pkgRemaining <= 2) {
-        msg += '（课程包剩余' + pkgRemaining + '次，请提醒家长续费）'
-      } else if (enrollRemaining <= 2) {
-        msg += '（报名剩余' + enrollRemaining + '次，请提醒续费）'
-      }
-      
-      ElMessage.success(msg)
-    } else {
-      ElMessage.success('保存成功')
-    }
+    showOperationResult(result)
   } catch (error) {
     ElMessage.error(error.response?.data?.detail || '保存失败')
   }
@@ -186,11 +172,43 @@ async function submit() {
 async function remove(id) {
   await ElMessageBox.confirm('确认删除该记录？如果是出勤记录，将退还1课时。', '提示', { type: 'warning' })
   try {
-    await deleteLessonRecord(id)
+    const result = await deleteLessonRecord(id)
     await load()
-    ElMessage.success('删除成功')
+    showOperationResult(result)
   } catch (error) {
     ElMessage.error(error.response?.data?.detail || '删除失败')
+  }
+}
+
+function showOperationResult(result) {
+  const operation = result.operation || ''
+  let msg = ''
+  
+  if (operation === 'deduct') {
+    msg = '出勤记录已保存，已扣减1课时'
+    
+    if (result.package_alert) {
+      msg += '（课程包剩余' + result.package_remaining + '次，请提醒家长续费）'
+    } else if (result.enrollment_alert) {
+      msg += '（报名剩余' + result.enrollment_remaining + '次，请提醒续费）'
+    }
+    
+    ElMessage.success(msg)
+  } else if (operation === 'refund') {
+    msg = '已退还1课时'
+    
+    if (result.package_remaining !== null) {
+      msg += '，套餐剩余' + result.package_remaining + '次'
+    }
+    if (result.enrollment_remaining !== null) {
+      msg += '，报名剩余' + result.enrollment_remaining + '次'
+    }
+    
+    ElMessage.success(msg)
+  } else if (operation === 'delete') {
+    ElMessage.success('记录已删除')
+  } else {
+    ElMessage.success('保存成功')
   }
 }
 
