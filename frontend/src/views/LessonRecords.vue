@@ -32,6 +32,11 @@
           <el-tag :type="row.status === 'attended' ? 'success' : 'danger'" size="small">{{ row.status === 'attended' ? '出勤' : '缺勤' }}</el-tag>
         </template>
       </el-table-column>
+      <el-table-column label="扣课状态" width="90">
+        <template #default="{ row }">
+          <el-tag :type="row.lesson_deducted ? 'success' : 'info'" size="small">{{ row.lesson_deducted ? '已扣' : '未扣' }}</el-tag>
+        </template>
+      </el-table-column>
       <el-table-column prop="content" label="上课内容" />
       <el-table-column prop="homework" label="作业" />
       <el-table-column label="操作" width="140">
@@ -54,6 +59,12 @@
             套餐余额: <span :class="{ 'text-warning': getPackageRemaining(selectedEnrollment.id) <= 2 }">{{ getPackageRemaining(selectedEnrollment.id) }}</span>次 |
           </span>
           报名剩余: <span :class="{ 'text-warning': getEnrollmentRemaining(selectedEnrollment.id) <= 2 }">{{ getEnrollmentRemaining(selectedEnrollment.id) }}</span>次
+        </div>
+        <div v-if="selectedEnrollment && form.status === 'attended'" style="padding: 0 0 12px 100px; font-size: 12px; color: #f59e0b;">
+          <i class="el-icon-warning" /> 保存出勤记录将自动扣减1课时
+        </div>
+        <div v-if="selectedEnrollment && form.status === 'absent' && form.lesson_deducted" style="padding: 0 0 12px 100px; font-size: 12px; color: #67c23a;">
+          <i class="el-icon-success" /> 修改为缺勤将退还1课时
         </div>
         <el-form-item label="上课日期">
           <el-date-picker v-model="form.lesson_date" type="date" value-format="YYYY-MM-DD" style="width: 100%" />
@@ -136,25 +147,51 @@ async function load() {
 }
 
 function openDialog(row = null) {
-  form.value = row ? { ...row } : { status: 'attended' }
+  form.value = row ? { ...row } : { status: 'attended', lesson_deducted: false }
   dialogVisible.value = true
 }
 
 async function submit() {
   const data = { ...form.value }
-  if (data.id) {
-    await updateLessonRecord(data.id, data)
-  } else {
-    await createLessonRecord(data)
+  try {
+    if (data.id) {
+      await updateLessonRecord(data.id, data)
+    } else {
+      await createLessonRecord(data)
+    }
+    dialogVisible.value = false
+    await load()
+    
+    const e = selectedEnrollment.value
+    if (e) {
+      const pkgRemaining = getPackageRemaining(e.id)
+      const enrollRemaining = getEnrollmentRemaining(e.id)
+      let msg = '保存成功'
+      
+      if (pkgRemaining !== null && pkgRemaining <= 2) {
+        msg += '（课程包剩余' + pkgRemaining + '次，请提醒家长续费）'
+      } else if (enrollRemaining <= 2) {
+        msg += '（报名剩余' + enrollRemaining + '次，请提醒续费）'
+      }
+      
+      ElMessage.success(msg)
+    } else {
+      ElMessage.success('保存成功')
+    }
+  } catch (error) {
+    ElMessage.error(error.response?.data?.detail || '保存失败')
   }
-  dialogVisible.value = false
-  await load()
 }
 
 async function remove(id) {
-  await ElMessageBox.confirm('确认删除该记录？', '提示', { type: 'warning' })
-  await deleteLessonRecord(id)
-  await load()
+  await ElMessageBox.confirm('确认删除该记录？如果是出勤记录，将退还1课时。', '提示', { type: 'warning' })
+  try {
+    await deleteLessonRecord(id)
+    await load()
+    ElMessage.success('删除成功')
+  } catch (error) {
+    ElMessage.error(error.response?.data?.detail || '删除失败')
+  }
 }
 
 onMounted(load)

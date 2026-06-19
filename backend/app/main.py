@@ -5,6 +5,14 @@ from app.routers import auth, users, teachers, students, courses, classrooms, sc
 
 Base.metadata.create_all(bind=engine)
 
+try:
+    with engine.connect() as conn:
+        conn.execute("ALTER TABLE enrollments ADD COLUMN IF NOT EXISTS package_purchase_id INT")
+        conn.execute("ALTER TABLE lesson_records ADD COLUMN IF NOT EXISTS lesson_deducted BOOLEAN DEFAULT FALSE")
+        conn.commit()
+except Exception:
+    pass
+
 app = FastAPI(title="琴行教务管理系统", version="1.0.0")
 
 app.add_middleware(

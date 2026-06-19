@@ -169,6 +169,7 @@ class LessonRecordOut(BaseModel):
     status: str
     content: Optional[str] = None
     homework: Optional[str] = None
+    lesson_deducted: bool
     created_at: datetime
     enrollment: Optional[EnrollmentOut] = None
     class Config:
